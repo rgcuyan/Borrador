@@ -1,0 +1,73 @@
+# ====== Flujo general (menú) ====== 
+
+1. Mostrar menú en `AplicacionHuffman.main`.
+2. Leer opción (`1` Comprimir, `2` Descomprimir, `3` Salir).
+3. Redirigir según opción.
+
+# ====== Opción 1: Comprimir ====== 
+
+1. Leer ruta `.txt`.
+2. Validar archivo existente (`File.isFile()`).
+3. Obtener tamaño original: `tamanoOriginal = archivoEntrada.length()`.
+4. Construir nombre de salida: `nombreBase = quitarExtension(...)` → `archivoSalida = base + ".drrys"`.
+5. Llamar `CompresorHuffman.comprimir(archivoEntrada, archivoSalida)`.
+
+   1. Contar frecuencias (0..255): recorrer `InputStream`, array `frecuencias[256]`.
+   2. Caso vacío: si suma frecuencias = 0 → escribir cabecera (`CABECERA + 256 ints + totalBits=0`) y salir.
+   3. Construir árbol: `construirArbol(int[] frecuencias)` (cola de prioridad por frecuencia).
+   4. Construir tabla de códigos: `construirCodigos(NodoHuffman, "", String[] codigos)` (DFS; único símbolo → `"0"`).
+   5. Calcular `totalBits` = Σ(frecuencias\[i] \ longitud(codigo\[i])).
+   6. Escribir cabecera** en `archivoSalida`: `"DRRYS1"` + 256 `int` + `long totalBits`.
+   7. Abrir `RandomAccessFile` y posicionar al final (tras cabecera).
+   8. Crear `FlujoBitsSalida` sobre el `OutputStream` del archivo.
+   9. Releer `archivoEntrada` byte a byte: Por cada byte `b`: `FlujoBitsSalida.escribirBits(codigos[b])`.
+   10. `FlujoBitsSalida.vaciar()` (empaqueta último byte con padding 0s) y cerrar.
+6. Obtener tamaño comprimido: `tamanoComprimido = archivoSalida.length()`.
+7. Mostrar rutas y tamaños:
+    -“Tamaño original: … bytes”
+    -“Tamaño comprimido: … bytes”
+8. Volver al menú.
+
+# ====== Opción 2: Descomprimir ====== 
+
+1. Leer ruta `.drrys`.
+2. Validar archivo existente y extensión `.drrys`.
+3. Obtener tamaño comprimido: `tamanoComprimido = archivoEntrada.length()`.
+4. Construir nombre de salida: `nombreBase = quitarExtension(...)` → `archivoSalida = base + ".txt"`.
+5. Llamar `DescompresorHuffman.descomprimir(archivoEntrada, archivoSalida)`.
+
+   1. Abrir `DataInputStream`.
+   2. Leer y validar cabecera:
+       -MAGIC `"DRRYS1"`; si no coincide → excepción.
+       -Leer 256 `int` → `frecuencias[]`; acumular `simbolosTotales`.
+       -Leer `long totalBits`.
+   3. Caso vacío: si `totalBits == 0` → crear `.txt` vacío y salir.
+   4. Reconstruir árbol: `construirArbol(int[] frecuencias)` (misma lógica que en compresión).
+   5. Crear `FlujoBitsEntrada` sobre el mismo `DataInputStream`.
+   6. Abrir `OutputStream` al `.txt`.
+   7. Inicializar `nodo = raiz`, `bitsLeidos = 0`.
+   8. Bucle de decodificación hasta `bitsLeidos == totalBits`:
+       -Leer bit: `bit = FlujoBitsEntrada.leerBit()` (0/1).
+       -Avanzar en árbol: `nodo = (bit == 0) ? nodo.izquierdo : nodo.derecho`.
+       -Si `nodo.esHoja()`:
+         *Escribir `nodo.valor` al `.txt`.
+         *`nodo = raiz` (reinicio de recorrido).
+   9. Cerrar flujos; (opcional) verificar `simbolosEscritos == simbolosTotales` (aviso si difiere).
+6. Obtener tamaño descomprimido: `tamanoDescomprimido = archivoSalida.length()`.
+7. Mostrar rutas y tamaños:
+    -“Tamaño comprimido: … bytes”
+    -“Tamaño descomprimido: … bytes”
+8. Volver al menú.
+
+# ====== Notas de los flujos de bits ====== 
+
+-`FlujoBitsSalida`: acumula bits en `byteEnConstruccion`; cada 8 bits llama `volcarByte()`. Al final `vaciar()` rellena con 0s si faltan bits.
+-`FlujoBitsEntrada`: toma un byte del stream, expone sus 8 bits más significativos primero con `leerBit()`.
+
+# ====== Errores/validaciones (rápido) ====== 
+
+1. Ruta inválida → mensaje y regreso al menú.
+2. Extensión incorrecta en descompresión → mensaje y regreso al menú.
+3. Cabecera inválida al descomprimir → excepción con “no es .drrys válido”.
+4. Archivo con un único símbolo → código `"0"` y árbol con un solo hijo (cubierto en ambos lados).
+
